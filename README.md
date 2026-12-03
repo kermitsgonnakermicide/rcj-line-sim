@@ -18,6 +18,8 @@ Generated courses and custom tile files use the same validator. A passing geomet
 
 Choose **Generated (seeded)** to build a route from the tile library. Optionally select a custom tile library in the **Course / tile JSON** field, or use **Custom tile JSON** to load a complete authored course. **Advanced JSON** accepts `hole_back`, `hole_side`, `lens_height`, `yaw_gain`, `no_reverse`, `skid_settings`, `gyro_bias`, `gyro_noise`, `gyro_seed`, and `gyro_zero_ticks` with the same units as the CLI; `skid_settings` takes the SI overrides used by `--skid-config`.
 
+To require a candidate to pass the checked rules and finish with one of the bundled plants and controllers, run `python -m line_sim.course_check --seed 7 --drive ideal --save-course course.json`. Use `--course` to check an authored route instead. A failed check exits nonzero and does not save the candidate. A drive pass applies only to the selected plant, controller, and settings.
+
 ## Performance
 
 Keep controllers in Python. A two-course ideal-drive profile spent 11.4 of 12.9 wall-clock seconds building two corner template banks. Camera rendering took 0.16 seconds across 776 ticks. The reported warm-path p95 controller time was 1.04–1.33 ms on that desktop, below the 33 ms tick budget. This was a CLI profile, not an app or skid-plant latency test. Reuse or precompute the template banks before considering a Rust extension; profile heavier plants and camera models separately.

@@ -79,8 +79,8 @@ def drive_commands(right, left, yaw_gain, allow_reverse):
 
 
 def ideal_drive(start, yaw_gain, allow_reverse):
-    x, y = start[:2]
-    heading = start[2] if len(start) == 3 else 0.
+    x, y = map(float, start[:2])
+    heading = float(start[2]) if len(start) == 3 else 0.
 
     def pose():
         return x, y, heading
