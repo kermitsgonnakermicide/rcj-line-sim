@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rcj-line-sim"
+version = "0.1.0"
+description = "Desktop simulator for RoboCupJunior Rescue Line"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = ["numpy>=2.0", "opencv-python>=4.9", "pillow>=10"]
+
+[project.optional-dependencies]
+build = ["pyinstaller>=6.11,<7"]
+
+[project.scripts]
+rcj-line-sim = "line_sim.__main__:main"
+rcj-line-benchmark = "line_sim.benchmark:main"
+
+[project.gui-scripts]
+rcj-line-studio = "line_sim.studio:main"
+
+[tool.setuptools.packages.find]
+include = ["line_sim*"]
+namespaces = false
