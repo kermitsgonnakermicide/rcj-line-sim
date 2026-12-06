@@ -37,7 +37,7 @@ class SkidPlant:
     """Four fixed wheels on a rigid chassis, with equal normal loads."""
 
     def __init__(self, start=(0., 0., 0.), params=SkidParams()):
-        x_cm, y_cm, self._heading = start
+        x_cm, y_cm, self._heading = map(float, start)
         self._params = params
         self._x, self._y = x_cm / 100, y_cm / 100
         self._vx = self._vy = self._yaw_rate = 0.

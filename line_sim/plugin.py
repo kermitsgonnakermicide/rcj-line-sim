@@ -27,6 +27,7 @@ class PluginController:
     requests a red stop; pivot_fault is an optional terminal status string.
     A truthy maneuver allows (0, 0) without reporting line loss. Dark and green
     are optional image masks; target and junction are optional (x, y) pixels.
+    Set junction_turn to left, right or u_turn to draw a chosen junction exit.
     Decisions, folds and pivots are optional lists of JSON-serializable events.
     """
 
@@ -36,7 +37,7 @@ class PluginController:
         if not callable(getattr(controller, 'update', None)):
             raise PluginError(f'{path}: factory must return a controller with update(frame, tick, yaw_rate)')
         self._defaults = dict(gyro=False, hold=0, pivot_fault=None, maneuver=(),
-                              dark=None, green=None, target=None, junction=None,
+                              dark=None, green=None, target=None, junction=None, junction_turn=None,
                               decisions=[], folds=[], pivots=[])
 
     def __getattr__(self, name):

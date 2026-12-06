@@ -6,3 +6,4 @@ build/
 dist/
 runs/
 *.spec
+!/scripts/RCJLineStudio.spec

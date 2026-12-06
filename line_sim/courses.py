@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 
-from .competition import COMPETITION, competition_course
+from .competition import LEGACY_COMPETITION, legacy_competition_course
 from .stress import STRESS, stress_course
 
 STANDARD_COURSES = ('offset-straight', 'slalom', 'broken-tape', 'green-left', 'green-right',
@@ -73,8 +73,8 @@ def endurance():
 
 
 def course(name):
-    if name in COMPETITION:
-        return competition_course(name)
+    if name in LEGACY_COMPETITION:
+        return legacy_competition_course(name)
     if name in STRESS:
         return stress_course(name)
     if name == 'endurance':

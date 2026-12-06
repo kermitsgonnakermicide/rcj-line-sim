@@ -1,0 +1,6 @@
+Roboto Regular and Roboto Medium, bundled with CustomTkinter
+Copyright 2011 Google Inc. All Rights Reserved.
+
+Licensed under the Apache License, Version 2.0. A copy of the license
+(LICENSE.APACHE) is included in the bundle's packaging-*.dist-info directory.
+The license is also available at https://www.apache.org/licenses/LICENSE-2.0.

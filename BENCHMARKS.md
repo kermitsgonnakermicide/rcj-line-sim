@@ -1,5 +1,7 @@
 # Benchmarks
 
+These are historical development runs, not acceptance results for the current Studio release. References to `runs/` point to local outputs that are not distributed with the source.
+
 - Legacy baseline: `python -m unittest tests.test_line_endurance` at `line-sim-baseline-v1` with Luca checkout `b0f336560b0893e80d841d55bc2efc80647af76e`. This covers the old endurance route, 15 stress maps, two seed-7 noisy flat courses and the oracle silver fixture.
 - Freeze initial tile-generator seed splits before controller tuning: development `0–15`, validation `1000–1031`. Do not use validation failures to pick controller parameter values. The visible validation manifest is a repeatable holdout, not blind final evaluation; allocate fresh seeds for that later.
 - Compare clean and randomized trials separately, always with the same explicit manifest, simulator revision and controller revision across candidates. Tick-level scores must be deterministic; wall-clock processing times are not.

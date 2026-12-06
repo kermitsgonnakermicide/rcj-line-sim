@@ -1,0 +1,5 @@
+include CHANGELOG.md RELEASE.md
+include BENCHMARKS.md FAILURES.md MASTER_PLAN.md PROGRESS.md SIMULATION_ASSUMPTIONS.md
+include line_sim/README.md line_sim/TILES.md
+include examples/line_follower.py
+include scripts/RCJLineStudio.spec scripts/Roboto-NOTICE.txt scripts/package_windows.py scripts/studio_launcher.py

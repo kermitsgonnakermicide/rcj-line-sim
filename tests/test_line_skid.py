@@ -4,10 +4,17 @@ import unittest
 import numpy as np
 
 from line_sim.skid import SkidParams, SkidPlant
+from line_sim.engine import Camera
 from line_sim.turn_probe import probe
 
 
 class SkidPlantTest(unittest.TestCase):
+    def test_numpy_start_pose_can_render_camera_frame(self):
+        plant = SkidPlant(start=np.array([30., 40., 0.]))
+        plant.step(100, 100)
+        floor = np.full((500, 500, 3), 245, dtype=np.uint8)
+        np.testing.assert_array_equal(Camera(15).frame(floor, plant.pose()), np.full((120, 160, 3), 245))
+
     def test_numpy_controller_commands_produce_native_pose_numbers(self):
         plant = SkidPlant()
         plant.step(*np.array([50, 100], dtype=np.float32))

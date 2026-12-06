@@ -2,7 +2,14 @@
 
 Platform development: [master plan](../MASTER_PLAN.md), [progress](../PROGRESS.md), [benchmarks](../BENCHMARKS.md) and [tile format](TILES.md).
 
-From the repository root, using Python 3.12+ and Git:
+For a standalone run from the repository root with Python 3.12 or later:
+
+```sh
+python -m pip install .
+python -m line_sim --ideal --controller lighting-skid-gyro --course competition-ring
+```
+
+The older experiments below use the optional Luca engine unless they specify `--ideal` or `--skid`. Install the engine separately to reproduce those runs:
 
 ```sh
 git clone https://github.com/lucaSartore/Robocup-Rescue-Line-simulation runs/luca-engine
@@ -11,7 +18,7 @@ python -m pip install numpy opencv-python pillow
 python -m line_sim
 ```
 
-Use `python -m line_sim --course slalom --view` to watch one run. All courses use OpenCV without a model download. On Windows in this workspace, use `.venv-line\Scripts\python.exe` for `python`.
+Use `python -m line_sim --ideal --course slalom --view` to watch one run. The standard line courses use OpenCV without a model download.
 
 Each course writes its map and an animated replay (camera inset, blue axle trace) to `runs/line-sim/<course>/`. `results.json` records finish or failure, simulated seconds, maximum axle distance from the expected route, decisions and desktop control time. A failure returns a nonzero exit code. The judge checks ordered progress, fails over 4 cm off route, and leaves 10 cm of tape beyond the finish so the camera can still see ahead. The controller does not get the reference route.
 
@@ -27,7 +34,7 @@ This is a flat line-following test. It does not score ramps, speed bumps, seesaw
 
 ## Turn stress maps
 
-For start-to-goal layouts use `python -m line_sim --competition --noise 2 --seed 7 --out runs/competition`. `--noise 0` is clean, `1` adds simulated exposure and color changes, sensor noise and light blur, and `2` increases each effect. `--seed` repeats the same sequence for a given level. A replay shows detected tape in blue, markers in green, and the target or steering in red, without text. `camera.png` shows a junction decision when available.
+For the current fixed layouts, use `python -m line_sim --ideal --controller lighting-skid-gyro --competition`. To replay the original layouts described below, pass `--course legacy-competition-ring legacy-competition-broken` instead. `--noise 0` is clean, `1` adds simulated exposure and color changes, sensor noise and light blur, and `2` increases each effect. `--seed` repeats the same sequence for a given level. `camera.png` shows a junction decision when available.
 
 Both 3.9 × 4.8 m courses use the [RCJA complete and broken roundabout](https://rcja.app/rcj_cms/line/tiles/) topology and the [Rosslight three-quarter roundabout](https://www.robotics-rosslight.de/shop/rescue-arena-tiles-corners-29/rcj-arena-resc-tile-3-4-roundabout-1-0-tile-three-quarter-roundabout-assembly-1375) for Pac-Man: a 270° ring closed through its center with two radial spurs. These are original layouts on a 30 cm reference grid, not printable replicas or sanctioned match courses. The older `pacman-*` and `circle-*` remain synthetic stress fixtures, not reference tile designs.
 
@@ -42,7 +49,7 @@ The corner fitter compares the camera mask to projected tape shapes. When two ar
 `--hole-back`, `--hole-side` and `--lens-height` set the mount dimensions in cm. Positive `--hole-side` moves the hole to the robot's right. `--tilt` is measured forward from vertical. The camera projection changes with the mount, but controller gains and turn timing stay fixed. Aperture clipping is not modeled.
 
 ```sh
-python -m line_sim --competition --tilt 5 --noise 2 --seed 7 --summary-only --out runs/redesign-camera/tilt5
+python -m line_sim --course legacy-competition-ring legacy-competition-broken --tilt 5 --noise 2 --seed 7 --summary-only --out runs/redesign-camera/tilt5
 ```
 
 One dimension changed at a time. Both courses ran at speed `.6` with the ideal drive. Cells are peak axle error in cm for finishes, or the failure and percent of route reached. All finishes held the red goal for five seconds.
@@ -64,7 +71,7 @@ The 4 cm setback tracked best across both seeds, but missed the synthetic silver
 python -m line_sim --course synthetic-silver --noise 1 --seed 7 --out runs/redesign-silver/normal-7
 ```
 
-No real silver frames were available locally, and read-only SSH to the Pi timed out. This fixture projects view-angle-dependent LED glints onto a 30 × 2.5 cm strip. The light-off frame retains ambient reflection. The working tree's `SilverWatch` checks that separate saturated spots disappear when the LEDs are blanked. The fixture supplies the strip box from the rendered geometry, so this does not measure YOLO performance or exercise the deployed branch's settle timing. The course stops on confirmation and does not enter an evacuation zone.
+This fixture projects view-angle-dependent LED glints onto a 30 × 2.5 cm strip. The light-off frame retains ambient reflection. The optional `SilverWatch` integration checks that separate saturated spots disappear when the LEDs are blanked. The fixture supplies the strip box from the rendered geometry, so this does not measure object detection performance or validate hardware timing. The course stops on confirmation and does not enter an evacuation zone.
 
 The baseline confirmed clean and both noise-1 seeds. At noise 2, seed 13 confirmed and seed 7 missed. Confirmed runs stopped with the axle 6.9 cm before the strip center. At noise 1, seed 7, 5° also confirmed; 25° and the 4 cm setback missed. These are outcomes for the chosen glint and exposure model, not measurements of foil on the robot. For real validation, get stationary LED-on/off pairs and an approach recording on the intended tile. Keep `run/version` or the log's `code <sha>` with them.
 

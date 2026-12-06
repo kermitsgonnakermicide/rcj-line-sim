@@ -1,9 +1,19 @@
-"""Original flat courses built around the reference tile geometries."""
+"""Fixed tile presets and the legacy competition benchmark maps."""
+import json
+from importlib.resources import files
+
 import cv2
 import numpy as np
 
 
 COMPETITION = ('competition-ring', 'competition-broken')
+LEGACY_COMPETITION = tuple(f'legacy-{name}' for name in COMPETITION)
+
+
+def fixed_course(name):
+    if name not in COMPETITION:
+        raise ValueError(f'Unknown fixed competition course: {name}')
+    return json.loads(files('line_sim').joinpath('presets', f'{name}.json').read_text(encoding='utf-8'))
 
 
 def course_plan(floor, route, stations):
@@ -29,8 +39,8 @@ def course_plan(floor, route, stations):
     return plan
 
 
-def competition_course(name):
-    broken = name == 'competition-broken'
+def legacy_competition_course(name):
+    broken = name == 'legacy-competition-broken'
     floor = np.full((4800, 3900, 3), 245, np.uint8)
     for seam in range(300, floor.shape[0], 300):
         floor[seam, :] = 187

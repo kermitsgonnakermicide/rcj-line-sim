@@ -7,9 +7,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from .__main__ import run
+from .competition import COMPETITION, fixed_course
 from .controller import VARIANTS
 from .tiles import compile_course, load_course, validate_course
-from .verified import generate_verified_course
+from .verified import generate_competition_course, generate_verified_course
 
 
 def main():
@@ -17,7 +18,9 @@ def main():
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument('--course', type=Path)
     source.add_argument('--seed', type=int)
+    source.add_argument('--fixed', choices=COMPETITION, help='check a built-in Studio preset')
     parser.add_argument('--custom-tiles', type=Path, help='tile library JSON for generation')
+    parser.add_argument('--competition', action='store_true', help='generate a Studio competition course with --seed')
     parser.add_argument('--save-course', type=Path)
     parser.add_argument('--drive', choices=('ideal', 'skid'), help='require this reference drive to finish')
     parser.add_argument('--controller', choices=VARIANTS, default='corner-gyro-arc-95')
@@ -25,9 +28,15 @@ def main():
     args = parser.parse_args()
     if args.custom_tiles and args.seed is None:
         parser.error('--custom-tiles needs --seed')
+    if args.competition and (args.seed is None or args.custom_tiles):
+        parser.error('--competition needs --seed and cannot be combined with --custom-tiles')
     try:
         if args.course:
             doc = load_course(args.course)
+        elif args.fixed:
+            doc = fixed_course(args.fixed)
+        elif args.competition:
+            doc = generate_competition_course(args.seed)
         else:
             library = load_course(args.custom_tiles) if args.custom_tiles else None
             doc = generate_verified_course(args.seed, library)

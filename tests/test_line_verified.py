@@ -2,11 +2,49 @@ import json
 import unittest
 from unittest.mock import patch
 
+from line_sim.competition import COMPETITION, fixed_course
 from line_sim.tiles import compile_course
-from line_sim.verified import CourseValidationError, generate_verified_course, validate_course
+from line_sim.verified import CourseValidationError, generate_competition_course, generate_verified_course, validate_course
 
 
 class VerifiedCourseTests(unittest.TestCase):
+    def test_fixed_studio_maps_start_with_different_roundabouts(self):
+        junctions = {'roundabout', 'broken-roundabout', 'pac-man'}
+        routes = []
+        for name, first in zip(COMPETITION, ('roundabout', 'broken-roundabout'), strict=True):
+            with self.subTest(name=name):
+                doc = fixed_course(name)
+                self.assertTrue(validate_course(doc).passes_checked_rules)
+                self.assertEqual(doc['size'], [14, 12])
+                self.assertEqual(len(doc['tiles']), 53)
+                self.assertEqual(next(t['tile'] for t in doc['tiles'] if t['tile'] in junctions), first)
+                routes.append([t['cell'] for t in doc['tiles']])
+        self.assertNotEqual(*routes)
+
+    def test_full_competition_generator_uses_a_large_route_with_marked_junctions(self):
+        layouts = set()
+        for seed in range(24):
+            with self.subTest(seed=seed):
+                doc = generate_competition_course(seed)
+                self.assertEqual(doc, generate_competition_course(seed))
+                self.assertTrue(validate_course(doc).passes_checked_rules)
+                self.assertEqual(doc['size'], [14, 12])
+                self.assertGreaterEqual(len(doc['tiles']), 46)
+                names = [t['tile'] for t in doc['tiles']]
+                self.assertGreaterEqual(names.count('zigzag'), 2)
+                self.assertIn('double-gap', names)
+                self.assertEqual(names[-1], 'goal')
+                for junction in ('roundabout', 'broken-roundabout', 'pac-man'):
+                    tile, = [t for t in doc['tiles'] if t['tile'] == junction]
+                    self.assertEqual(sum(t['cell'] == tile['cell'] for t in doc['route']), 3)
+                layouts.add(tuple(tuple(t['cell']) for t in doc['tiles']))
+        self.assertGreater(len(layouts), 1)
+
+    def test_full_competition_course_compiles_at_physical_scale(self):
+        compiled = compile_course(generate_competition_course(7))
+        self.assertEqual(compiled.floor.shape, (3600, 4200, 3))
+        self.assertGreater(len(compiled.route), 2600)
+
     def test_seed_repeats_and_layout_varies_without_rendering(self):
         layouts = set()
         with patch('line_sim.tiles.paint_track', side_effect=AssertionError('rendered')):

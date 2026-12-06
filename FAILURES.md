@@ -2,8 +2,8 @@
 
 | Reproduction at `line-sim-baseline-v1` | Observation | Open question |
 | --- | --- | --- |
-| `python -m line_sim --course competition-broken --noise 2 --seed 13 --summary-only` | Off route at 44% with default mount. | Find first perception or turn divergence. |
-| `python -m line_sim --course competition-ring --tilt 5 --noise 2 --seed 13` | Premature red latch at 62%. | Inspect raw pre-latch frames; test temporal qualification against real goal stops. |
+| `python -m line_sim --course legacy-competition-broken --noise 2 --seed 13 --summary-only` | Off route at 44% with default mount. | Find first perception or turn divergence. |
+| `python -m line_sim --course legacy-competition-ring --tilt 5 --noise 2 --seed 13` | Premature red latch at 62%. | Inspect raw pre-latch frames; test temporal qualification against real goal stops. |
 | `python -m line_sim --course pacman-10 --yaw-gain .8 --noise 2 --seed 7` | Off route at the mouth. | Measure pivot drift, then compare heading feedback and bounded arcs. |
 | `python -m line_sim --course synthetic-silver --noise 2 --seed 7` | Misses even with geometric box. | Separate failure to propose from failure to confirm; capture real footage. |
 | Windows `python -m unittest discover -s tests` | Existing UTF-8, directory fsync and exit/zone failures; `scripts/test.py` expects `fork`. | Run canonical checks on supported Linux; keep simulator checks portable. |
