@@ -2,6 +2,10 @@
 
 A desktop simulator for RoboCupJunior Rescue Line. It runs Python controllers against synthetic camera frames and reports progress against a separate ordered route. It is an independent project, not an official RoboCupJunior tool, and does not connect to a robot.
 
+![RCJ Line Studio showing a right-turn decision in the camera overlay, the full-size course map, run settings, and playback controls](docs/images/studio-junction.png)
+
+*The controller reads a green marker and chooses the right turn on random course seed 7.*
+
 ## Get started
 
 **Windows x64:** Check [GitHub Releases](https://github.com/kermitsgonnakermicide/rcj-line-sim/releases) for the portable ZIP. Extract the entire archive and run `RCJLineStudio.exe` inside it. Keep the `_internal` folder next to the executable. The ZIP does not require Python or an installer. Preview builds are unsigned.
@@ -23,6 +27,13 @@ Use the source install when a controller needs extra libraries: install them in 
 Select a course and drive model in the **Settings** sidebar, then click **Start run** in the bottom control bar. There is no separate settings dialog or **Done** button.
 
 Use the bottom controls to pause or resume, step one frame at a time, scrub the timeline, or choose a playback speed. The camera and map sit side by side in short or wide windows and stack in tall, narrow windows.
+
+<details>
+<summary>See the compact layout</summary>
+
+![Compact RCJ Line Studio window with the camera and map side by side and playback controls along the bottom](docs/images/studio-compact.png)
+
+</details>
 
 The app runs at fixed simulation ticks. Playback speed changes wall-clock pacing, not simulated time or control gains. Scrubbing displays previous frames without rolling back controller state. CLI runs can export PNG maps, GIFs, CSV traces, and JSON results.
 
