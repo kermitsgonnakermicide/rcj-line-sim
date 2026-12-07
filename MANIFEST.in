@@ -1,0 +1,5 @@
+include CHANGELOG.md RELEASE.md
+include docs/images/studio-demo.png
+include BENCHMARKS.md SIMULATION_ASSUMPTIONS.md
+include line_sim/README.md line_sim/TILES.md
+include scripts/RCJLineStudio.spec scripts/Roboto-NOTICE.txt scripts/package_windows.py scripts/studio_launcher.py

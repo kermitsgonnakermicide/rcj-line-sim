@@ -1,0 +1,11 @@
+# Simulation assumptions
+
+- [International Rescue Line Rules 2026](https://junior.robocup.org/wp-content/uploads/2026/02/RCJRescueLine2026-final.pdf), updated March 29, §§3 and 5: 30 cm square tiles, 1–2 cm tape, straight gaps up to 20 cm with at least 5 cm of preceding straight tape, perpendicular three- or four-way intersections, 25 mm green squares on the approach, and a 25 × 300 mm red goal strip. Curved gaps and rule-limit violations belong in stress profiles. Goal scoring requires more than five seconds fully stopped. A benchmark reproducing only flat line following does not claim a complete field or full scoring.
+- [RCJA tiles](https://rcja.app/rcj_cms/line/tiles/) are regional topology references, not the international rulebook. The [Rosslight kit](https://www.robotics-rosslight.de/shop/rescue-arena-kits-line-25/rcj-arena-resc-competition-kits-1-0-competition-kit-one-line-and-line-entry-2133) documents 30 cm parts and examples, including roundabouts, gaps, intersections and raised hazards. Fixture geometry is original, not a copy of manufacturing drawings.
+- The camera defaults to 15° tilt from vertical, 62.2° horizontal field of view, and a lens 4 cm above the floor. The ideal drive uses a 15 cm track and 40 cm/s at full command. These are illustrative model inputs, not measurements. Camera noise and lighting are synthetic.
+
+## Four-contact planar plant
+
+The optional `--skid` plant has finite chassis and wheel inertia, individual contact patches, capped motor torque, longitudinal slip and lateral scrub. It runs 1 ms or finer substeps on a rigid, flat, uniform surface. `--skid-config` overrides SI values with a JSON object. The 15 cm track, 40 cm/s unloaded rim speed, 3.04 cm wheel radius, 10 cm wheelbase, 1 kg mass, 0.045 N·m per-wheel stall torque, contact coefficients and slip scales are model inputs, not calibration measurements. Yaw inertia uses the estimate for a uniform 15 cm square chassis.
+
+The model has no breakaway friction, load transfer, battery or motor electronics, or terrain contact. Zero command brakes instead of free coasting. Symmetry makes a pure pivot's center drift zero by construction. That result does not predict whether a physical chassis can pivot on a real tile.
