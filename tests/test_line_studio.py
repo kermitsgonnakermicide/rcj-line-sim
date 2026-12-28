@@ -168,17 +168,22 @@ class StudioSmokeTest(unittest.TestCase):
                     (y0 + y1 - 2 * top) / 2 / photo.height() * 72)
 
         original_geometry = root.geometry()
-        for size in (original_geometry, '780x560', '780x760', original_geometry):
+        for size in (original_geometry, '780x560', original_geometry):
             root.geometry(size)
             root.update()
+            if size == '780x560':
+                # Hosted Windows desktops can cap the window below the stacking threshold.
+                for height in (760, 560):
+                    root.event_generate('<Configure>', width=780, height=height)
+                    root.update_idletasks()
+                    if height == 760:
+                        self.assertGreater(studio.inspector.winfo_y(), studio.map_panel.winfo_y())
+                    else:
+                        self.assertGreater(studio.inspector.winfo_x(), studio.map_panel.winfo_x())
             self.assertTrue(studio.step_button.winfo_viewable())
             self.assertTrue(studio.timeline.winfo_viewable())
             self.assertLess(studio.sidebar.winfo_x(), studio.views.master.winfo_x())
             self.assertLess(studio.sidebar.winfo_rooty(), studio.transport.winfo_rooty())
-            if size == '780x760':
-                self.assertGreater(studio.inspector.winfo_y(), studio.map_panel.winfo_y())
-            if size == '780x560':
-                self.assertGreater(studio.inspector.winfo_x(), studio.map_panel.winfo_x())
             self.wait_for(studio, lambda: studio.map_pane.photo.height() == studio.map_pane.winfo_height())
             for tag, (x, y) in (('start', (12, 32)), ('goal', (20, 10))):
                 world_x, world_y = marker_position(tag)
