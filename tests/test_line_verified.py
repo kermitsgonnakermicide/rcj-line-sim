@@ -1,4 +1,5 @@
 import json
+from itertools import groupby, pairwise
 import unittest
 from unittest.mock import patch
 
@@ -8,18 +9,33 @@ from line_sim.verified import CourseValidationError, generate_competition_course
 
 
 class VerifiedCourseTests(unittest.TestCase):
-    def test_fixed_studio_maps_start_with_different_roundabouts(self):
-        junctions = {'roundabout', 'broken-roundabout', 'pac-man'}
-        routes = []
-        for name, first in zip(COMPETITION, ('roundabout', 'broken-roundabout'), strict=True):
+    def check_trail(self, doc):
+        report = validate_course(doc)
+        self.assertTrue(report.passes_checked_rules, report)
+        tiles = {tuple(t['cell']): t['tile'] for t in doc['tiles']}
+        self.assertGreaterEqual(len(tiles), 48)
+        self.assertTrue({'cross', 'green-pair'} <= set(tiles.values()))
+        self.assertLessEqual(set(tiles.values()), {'start', 'straight', 'print-gap', 'print-zigzag',
+                             'corner', 'tight-curve', 'curve', 'cross', 'green-pair', 'goal'})
+        cells = [cell for cell, _ in groupby(tuple(t['cell']) for t in doc['route'])]
+        self.assertEqual(set(cells), set(tiles))
+        edges = {frozenset(edge) for edge in pairwise(cells)}
+        self.assertEqual(len(edges), len(cells) - 1)
+        for cell, name in tiles.items():
+            if name in ('cross', 'green-pair'):
+                self.assertEqual(cells.count(cell), 2)
+                arms = [t['track'] for t in doc['route'] if tuple(t['cell']) == cell]
+                self.assertCountEqual(arms, 'nesw')
+                expected = ('ns', 'ew') if name == 'cross' else ('nw', 'es')
+                self.assertCountEqual([set(arms[:2]), set(arms[2:])], list(map(set, expected)))
+        return tuple(cells)
+
+    def test_fixed_studio_maps_have_distinct_connected_trails(self):
+        routes = set()
+        for name in COMPETITION:
             with self.subTest(name=name):
-                doc = fixed_course(name)
-                self.assertTrue(validate_course(doc).passes_checked_rules)
-                self.assertEqual(doc['size'], [14, 12])
-                self.assertEqual(len(doc['tiles']), 53)
-                self.assertEqual(next(t['tile'] for t in doc['tiles'] if t['tile'] in junctions), first)
-                routes.append([t['cell'] for t in doc['tiles']])
-        self.assertNotEqual(*routes)
+                routes.add(self.check_trail(fixed_course(name)))
+        self.assertEqual(len(routes), len(COMPETITION))
 
     def test_full_competition_generator_uses_a_large_route_with_marked_junctions(self):
         layouts = set()
@@ -27,18 +43,8 @@ class VerifiedCourseTests(unittest.TestCase):
             with self.subTest(seed=seed):
                 doc = generate_competition_course(seed)
                 self.assertEqual(doc, generate_competition_course(seed))
-                self.assertTrue(validate_course(doc).passes_checked_rules)
-                self.assertEqual(doc['size'], [14, 12])
-                self.assertGreaterEqual(len(doc['tiles']), 46)
-                names = [t['tile'] for t in doc['tiles']]
-                self.assertGreaterEqual(names.count('zigzag'), 2)
-                self.assertIn('double-gap', names)
-                self.assertEqual(names[-1], 'goal')
-                for junction in ('roundabout', 'broken-roundabout', 'pac-man'):
-                    tile, = [t for t in doc['tiles'] if t['tile'] == junction]
-                    self.assertEqual(sum(t['cell'] == tile['cell'] for t in doc['route']), 3)
-                layouts.add(tuple(tuple(t['cell']) for t in doc['tiles']))
-        self.assertGreater(len(layouts), 1)
+                layouts.add(self.check_trail(doc))
+        self.assertEqual(len(layouts), 24)
 
     def test_full_competition_course_compiles_at_physical_scale(self):
         compiled = compile_course(generate_competition_course(7))

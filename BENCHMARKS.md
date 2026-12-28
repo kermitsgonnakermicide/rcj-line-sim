@@ -1,6 +1,8 @@
 # Controller benchmarks
 
-Use a controller that handles gaps, junctions, and red-goal stops for the generated tile benchmarks. The bundled `contour-p` example is meant for the two simple demo courses. Results from earlier bundled controllers do not apply to it.
+Run `python -m scripts.bench_ticks` from a source checkout after installing the package. It measures the median of seven batches of five 150-tick slalom runs, including camera projection, OpenCV sampling, Python controller updates and motor integration. It excludes course construction, route judging, disk and UI work. The rate measures throughput, not course completion.
+
+For completion benchmarks, use a controller that handles gaps, junctions and red-goal stops. New benchmark cases use the same competition layouts as Studio. Saved cases use their embedded course documents.
 
 ```sh
 python -m line_sim.benchmark --controller-file your_controller.py --split development --profile clean

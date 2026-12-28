@@ -6,6 +6,8 @@ from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
 
+import cv2
+
 from .__main__ import run
 from .competition import COMPETITION, fixed_course
 from .tiles import compile_course, load_course, validate_course
@@ -21,6 +23,7 @@ def main():
     parser.add_argument('--custom-tiles', type=Path, help='tile library JSON for generation')
     parser.add_argument('--competition', action='store_true', help='generate a Studio competition course with --seed')
     parser.add_argument('--save-course', type=Path)
+    parser.add_argument('--preview', type=Path, help='save a top-down PNG of the validated course')
     parser.add_argument('--drive', choices=('ideal', 'skid'), help='require this reference drive to finish')
     parser.add_argument('--controller-file', type=Path, help='run a trusted local controller with --drive')
     parser.add_argument('--out', type=Path, default=Path('runs/course-check'))
@@ -45,11 +48,16 @@ def main():
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     result = asdict(report)
-    if args.drive and report.geometry_valid and not report.rule_violations:
-        result['drive'] = run('reference', SimpleNamespace(
-            ideal=args.drive == 'ideal', skid=args.drive == 'skid', controller_file=args.controller_file,
-            out=args.out, view=False, summary_only=True, trace=True, tilt=15., hfov=62.2, speed=.6),
-            compile_course(doc))
+    if (args.drive or args.preview) and report.geometry_valid and not report.rule_violations:
+        compiled = compile_course(doc)
+        if args.preview:
+            preview = cv2.resize(compiled.floor, None, fx=.2, fy=.2, interpolation=cv2.INTER_AREA)
+            if args.preview.suffix.lower() != '.png' or not cv2.imwrite(str(args.preview), preview):
+                parser.error(f'cannot write PNG preview to {args.preview}')
+        if args.drive:
+            result['drive'] = run('reference', SimpleNamespace(
+                skid=args.drive == 'skid', controller_file=args.controller_file,
+                out=args.out, view=False, summary_only=True, trace=True, tilt=15., hfov=62.2, speed=.6), compiled)
     passed = report.geometry_valid and not report.rule_violations and (
         not args.drive or result.get('drive', {}).get('status') == 'finished')
     if passed and args.save_course:

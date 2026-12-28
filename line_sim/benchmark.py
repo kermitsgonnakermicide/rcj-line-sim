@@ -14,7 +14,8 @@ import numpy as np
 
 from .__main__ import run
 from .controller import DEFAULT_CONTROLLER
-from .tiles import compile_course, generate_course, load_course
+from .tiles import compile_course, load_course
+from .verified import generate_competition_course
 
 
 SEEDS = {'development': range(16), 'validation': range(1000, 1032)}
@@ -27,7 +28,7 @@ def write_json(path, value):
 
 def case_for(seed, profile):
     rng = random.Random(f'line-sim-trial-v1:{seed}')
-    course = generate_course(seed)
+    course = generate_competition_course(seed)
     settings = {'tilt': 15., 'hfov': 62.2, 'speed': .6, 'noise': 0., 'seed': rng.getrandbits(32)}
     if profile == 'exploratory':
         col, row = course['route'][0]['cell']
@@ -37,11 +38,11 @@ def case_for(seed, profile):
     return {'course_seed': seed, 'profile': profile, 'course': course, 'settings': settings}
 
 
-def run_case(case, engine, out, replay=False, controller_file=None):
+def run_case(case, out, replay=False, controller_file=None):
     cv2.setNumThreads(1)
     name = f"{case['profile']}-{case['course_seed']}"
     compiled = compile_course(case['course'])
-    args = SimpleNamespace(**case['settings'], engine=engine, out=out, view=False, summary_only=not replay,
+    args = SimpleNamespace(**case['settings'], out=out, view=False, summary_only=not replay,
                            controller_file=controller_file)
     result = run(name, args, compiled)
     root = out/name
@@ -58,7 +59,6 @@ def main():
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument('--case', type=Path, help='rerun a saved case and render a replay')
     selection.add_argument('--course-seed', type=int, help='run a single seed with the selected profile')
-    parser.add_argument('--engine', type=Path, help='use an external Luca simulator checkout instead of ideal drive')
     parser.add_argument('--out', type=Path, default=Path('runs/tile-benchmark'))
     parser.add_argument('--jobs', type=int, default=min(os.cpu_count() or 1, 4))
     args = parser.parse_args()
@@ -76,11 +76,11 @@ def main():
     write_json(args.out/'manifest.json', cases)
     digest = hashlib.sha256(json.dumps(cases, sort_keys=True).encode()).hexdigest()
     if args.jobs == 1 or len(cases) == 1:
-        results = [run_case(case, args.engine, args.out, replay=bool(args.case), controller_file=args.controller_file)
+        results = [run_case(case, args.out, replay=bool(args.case), controller_file=args.controller_file)
                    for case in cases]
     else:
         with ProcessPoolExecutor(max_workers=min(args.jobs, len(cases))) as pool:
-            jobs = [pool.submit(run_case, case, args.engine, args.out, controller_file=args.controller_file)
+            jobs = [pool.submit(run_case, case, args.out, controller_file=args.controller_file)
                     for case in cases]
             results = [job.result() for job in jobs]
     failures = [r for r in results if r['status'] != 'finished']

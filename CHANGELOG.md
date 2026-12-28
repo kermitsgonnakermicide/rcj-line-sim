@@ -1,7 +1,13 @@
 # RCJ Line Studio 0.2.0
 
-- Replace the bundled navigation presets with `contour-p`, a copyable OpenCV example for the new default demo courses. Use a local Python controller for competition layouts.
-- Keep the arena, route judge, drive models, lighting presets, and Python controller interface.
+- Preview a seeded course before running it. Competition presets and benchmarks now use connected routes through German Open tile shapes. Previous seeds produce different layouts.
+- Rust now runs both drive models, camera projection and route tracking. Source installs require Cargo. Controllers still run in Python.
+- Download the portable Windows x64 ZIP and its SHA-256 checksum, or install the Python wheel. The source distribution is also attached.
+- Extract the entire ZIP before starting `RCJLineStudio.exe`. The Windows preview is unsigned. Only load trusted Python controllers, which run with your permissions.
+- Try `green-left`, `green-right` and `green-skips` with `contour-p`. It reads green junction markers, including double green for a U-turn. Full competition courses still need a custom controller.
+- Step through Studio with the arrow keys and toggle playback with Space. Maps now load directly from memory.
+- Export a course image with `python -m line_sim.course_check --competition --seed 7 --preview course.png`.
+- The external `--engine` adapter has been removed. Use the built-in ideal or skid drive.
 
 # RCJ Line Studio 0.1.0
 

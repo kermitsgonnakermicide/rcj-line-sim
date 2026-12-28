@@ -1,104 +1,15 @@
-"""Fixed-step adapter for Luca Sartore's threaded Robot (pinned in README)."""
+"""Fixed-step differential drive and floor camera."""
 import contextlib
 import math
-import sys
-from threading import Event
 
 import cv2
 import numpy as np
-
-
-CONTROL_HZ = 30
-
-
-class Clock:
-    def __init__(self):
-        self.now = 0.
-        self.ready, self.resume = Event(), Event()
-
-    def time(self):
-        return self.now
-
-    def sleep(self, seconds):
-        self.ready.set()
-        self.resume.wait()
-        self.resume.clear()
-        self.now += seconds
-
-    def wait(self):
-        if not self.ready.wait(5):
-            raise RuntimeError('upstream motor thread stopped responding')
-        self.ready.clear()
-
-
-@contextlib.contextmanager
-def drivetrain(source, path, start, yaw_gain=1., allow_reverse=True):
-    src = (source / 'src').resolve()
-    if not (src / 'robot_simulation.py').is_file():
-        raise SystemExit('Luca simulator not found. See line_sim/README.md for the checkout command.')
-    sys.path.insert(0, str(src))
-    try:
-        import robot_simulation as luca
-    finally:
-        sys.path.pop(0)
-    # Run the original motor equations on a simulation clock, not host scheduling latency.
-    clock, original = Clock(), luca.time
-    luca.time = clock
-    bot = None
-    try:
-        with contextlib.chdir(src):  # upstream resolves sprite paths from src/
-            bot = luca.Robot(str(path), start_pos_x=start[0], start_pos_y=start[1],
-                             start_angle=start[2] if len(start) == 3 else 0.,
-                             robot_wight=15., max_speed=40., ppi=25.4, top_view_enable=False,
-                             simulation_time_step=1 / (2 * CONTROL_HZ))
-        clock.wait()
-
-        def pose():
-            return float(bot._Robot__pos_x), float(bot._Robot__pos_y), float(bot._Robot__angle)
-
-        def step(right, left):
-            bot.set_motors_speeds(*drive_commands(right, left, yaw_gain, allow_reverse))
-            for _ in range(2):
-                clock.resume.set()
-                clock.wait()
-
-        yield pose, step
-    finally:
-        if bot is not None:
-            bot.__del__()
-            clock.resume.set()
-            bot._Robot__updater_thread.join()
-        luca.time = original
-
-
-def drive_commands(right, left, yaw_gain, allow_reverse):
-    if not allow_reverse:
-        right, left = max(0., right), max(0., left)
-    if yaw_gain == 1.:
-        return right, left
-    mean = (right + left) / 2
-    diff = (right - left) / 2 * yaw_gain
-    return mean + diff, mean - diff
+from _rcj_core import CONTROL_HZ as CONTROL_HZ, Drive, project
 
 
 def ideal_drive(start, yaw_gain, allow_reverse):
-    x, y = map(float, start[:2])
-    heading = float(start[2]) if len(start) == 3 else 0.
-
-    def pose():
-        return x, y, heading
-
-    def step(right, left):
-        nonlocal x, y, heading
-        right, left = drive_commands(float(right), float(left), yaw_gain, allow_reverse)
-        distance = (right + left) * (40 / (2 * 255 * CONTROL_HZ))
-        delta = (right - left) * (40 / (255 * 15 * CONTROL_HZ))
-        chord = distance if delta == 0 else distance * math.sin(delta / 2) / (delta / 2)
-        x -= chord * math.sin(heading + delta / 2)
-        y -= chord * math.cos(heading + delta / 2)
-        heading += delta
-
-    return contextlib.nullcontext((pose, step))
+    drive = Drive((*start, 0.) if len(start) == 2 else tuple(start), yaw_gain, allow_reverse)
+    return contextlib.nullcontext((drive.pose, drive.step))
 
 
 class Camera:
@@ -117,13 +28,19 @@ class Camera:
         self.ray_side = u / down
         self.ahead = 7.5 - hole_back - height * math.tan(theta) + (deck + height) * self.ray_forward
         self.side = hole_side + (deck + height) * self.ray_side
+        self._x = np.empty_like(self.ahead)
+        self._y = np.empty_like(self.ahead)
 
     def floor_coordinates(self, pose):
-        x, y, a = pose
-        s, c = math.sin(a), math.cos(a)
-        return x - s*self.ahead + c*self.side, y - c*self.ahead - s*self.side
+        project(self.ahead, self.side, tuple(pose), self._x, self._y)
+        return self._x / 10, self._y / 10
 
-    def frame(self, floor, pose):
-        x, y = self.floor_coordinates(pose)
-        return cv2.remap(floor, 10*x, 10*y, cv2.INTER_LINEAR,
-                         borderMode=cv2.BORDER_CONSTANT, borderValue=(245, 245, 245))
+    def frame(self, floor, pose, lighting=None):
+        project(self.ahead, self.side, tuple(pose), self._x, self._y)
+        image = cv2.remap(floor, self._x, self._y, cv2.INTER_LINEAR,
+                          borderMode=cv2.BORDER_CONSTANT, borderValue=(245, 245, 245))
+        if lighting is None or lighting.profile == 'nominal':
+            return image
+        if lighting.table is not None:
+            return lighting.apply(image, None, None)
+        return lighting.apply(image, self._x / 10, self._y / 10)

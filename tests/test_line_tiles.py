@@ -1,5 +1,5 @@
-import copy
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -31,10 +31,10 @@ class TileTests(unittest.TestCase):
 
     def test_reject_dangling_ports_and_bad_route_independently(self):
         doc = branch_course()
-        bad = copy.deepcopy(doc)
-        bad['tiles'].pop()
+        doc['tiles'].pop()
         with self.assertRaisesRegex(ValueError, 'unmatched tape port'):
-            compile_course(bad)
+            compile_course(doc)
+        doc = branch_course()
         doc['route'][2]['reverse'] = False
         with self.assertRaisesRegex(ValueError, 'route discontinuity'):
             compile_course(doc)
@@ -67,24 +67,23 @@ class TileTests(unittest.TestCase):
         np.testing.assert_array_equal(first.floor, second.floor)
         self.assertGreater(len(second.route), len(first.route))
 
-    def test_roundabout_variants_have_connected_ports_and_distinct_tape(self):
-        outputs = {}
-        for tile in ('roundabout', 'broken-roundabout', 'pac-man'):
-            doc = {'version': 1, 'size': [2, 2],
-                   'tiles': [{'cell': [0, 1], 'tile': 'start'}, {'cell': [0, 0], 'tile': tile},
-                             {'cell': [1, 0], 'tile': 'goal', 'turns': 1}],
-                   'route': [{'cell': [0, 1]}, *({'cell': [0, 0], 'track': t} for t in ('south', 'long', 'east')),
-                             {'cell': [1, 0]}]}
-            outputs[tile] = compile_course(doc).floor
-        self.assertLess(outputs['roundabout'][150, 50, 0], 50)  # west side of the outer ring
-        self.assertLess(outputs['pac-man'][150, 150, 0], 50)  # center of the V mouth
-        self.assertGreater(outputs['roundabout'][150, 150, 0], 200)
-        self.assertLess(outputs['roundabout'][221, 221, 0], outputs['broken-roundabout'][221, 221, 0])
+    def test_mirrored_green_squares_touch_both_arms(self):
+        doc = branch_course()
+        doc['tiles'][1]['tile'] = 'green-pair'
+        for width in (1.8, 2):
+            doc['tape_cm'] = width
+            floor = compile_course(doc).floor
+            edge = round(width*5)
+            for image in (floor, floor[::-1, ::-1]):
+                x, y = 450-edge, 450+edge
+                self.assertTrue(np.all(image[y:y+25, x-25:x] == (32, 170, 32)))
+                self.assertTrue(np.all(image[y-1, x-25:x] < 50))
+                self.assertTrue(np.all(image[y:y+25, x] < 50))
 
 
 class VerifiedCourseTests(unittest.TestCase):
     def test_legacy_documents_pass_without_rendering(self):
-        with unittest.mock.patch('line_sim.tiles.paint_track', side_effect=AssertionError('rendered')):
+        with patch('line_sim.tiles.paint_track', side_effect=AssertionError('rendered')):
             for seed in (*range(16), *range(1000, 1032)):
                 with self.subTest(seed=seed):
                     doc = generate_verified_course(seed)

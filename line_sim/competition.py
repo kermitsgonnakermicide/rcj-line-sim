@@ -10,6 +10,17 @@ COMPETITION = ('competition-ring', 'competition-broken')
 LEGACY_COMPETITION = tuple(f'legacy-{name}' for name in COMPETITION)
 
 
+def green_marker(floor, x, y, dx, dy):
+    """Draw in the signed quadrant of a junction given in cm (one pixel per mm)."""
+    # OpenCV thickness 18 covers the center pixel and nine pixels on each side.
+    # Extend both tangent edges under the full square even where the tape curves away.
+    quadrant = floor[10*y::dy, 10*x::dx]
+    edge, size = 10, 25
+    quadrant[:edge, :edge+size] = 24
+    quadrant[:edge+size, :edge] = 24
+    quadrant[edge:edge+size, edge:edge+size] = (32, 170, 32)
+
+
 def fixed_course(name):
     if name not in COMPETITION:
         raise ValueError(f'Unknown fixed competition course: {name}')
@@ -50,7 +61,7 @@ def legacy_competition_course(name):
 
     def tape(points):
         pixels = np.int32(np.round(np.asarray(points)*10))
-        cv2.polylines(floor, [pixels], False, (24,)*3, 19, cv2.LINE_AA)
+        cv2.polylines(floor, [pixels], False, (24,)*3, 18, cv2.LINE_AA)
 
     def leg(label, points):
         stations.append((len(route), label))
@@ -59,10 +70,6 @@ def legacy_competition_course(name):
             count = max(1, int(np.ceil(2*np.linalg.norm(b-a))))
             route.extend(np.linspace(a, b, count, endpoint=False))
         tape(points)
-
-    def mark(x, y):
-        x, y = round(10*x), round(10*y)
-        floor[y-12:y+13, x-12:x+13] = (32, 170, 32)
 
     def arc(x, y, radius, first, last):
         angles = np.deg2rad(np.linspace(first, last, int(abs(last-first)/2)+1))
@@ -80,35 +87,34 @@ def legacy_competition_course(name):
         leg('Broken roundabout, long arc', arc(45, 135, 10, 90, 360))
         tape(arc(45, 135, 10, 0, 27))
         tape(arc(45, 135, 10, 65, 90))
-        mark(42.6, 147.4)
-        mark(57.4, 132.6)
     else:
         leg('Complete roundabout, short arc', arc(45, 135, 10, 90, 0))
         tape(arc(45, 135, 10, 0, -270))
-        mark(47.4, 147.4)
-        mark(57.4, 137.4)
     leg('Unmarked crossing and far-side green', [(55, 135), (135, 135)])
+    side = -1 if broken else 1
+    green_marker(floor, 45, 145, side, 1)
+    green_marker(floor, 55, 135, 1, side)
     tape([(90, 120), (90, 150)])
-    mark(92.4, 137.4)
+    green_marker(floor, 90, 135, 1, 1)
     tape([(135, 135), (165, 135)])
-    mark(132.6, 132.6)
     leg('Green left and Pac-Man approach', [(135, 135), (135, 85)])
+    green_marker(floor, 135, 135, -1, -1)
     # Rosslight's three-quarter tile closes the missing quadrant through the center.
     leg('Pac-Man through the V mouth', [*arc(135, 75, 10, 90, 180), (135, 75),
                                       *arc(135, 75, 10, -90, 0)])
     tape(arc(135, 75, 10, 0, 90))
-    mark(132.6, 87.4)
-    mark(147.4, 72.6)
     leg('Pac-Man exit', [(145, 75), (165, 75)])
+    green_marker(floor, 135, 85, -1, 1)
+    green_marker(floor, 145, 75, 1, -1)
     t = np.linspace(0, np.pi, 90)
     leg('S bend', np.column_stack((165+45*t/np.pi, 75+15*(1-np.cos(t))/2)))
     leg('Square corner and dead-end approach', [(210, 90), (225, 90), (225, 255)])
     tape([(210, 255), (240, 255)])
-    for x in (222.6, 227.4):
-        mark(x, 252.6)
     leg('Double-green U-turn and retrace', [(225, 255), (225, 195)])
-    mark(227.4, 197.4)
     leg('Green exit to hairpin', [(225, 195), (270, 195)])
+    for side in (-1, 1):
+        green_marker(floor, 225, 255, side, -1)
+    green_marker(floor, 225, 195, 1, 1)
     leg('Hairpin', arc(270, 180, 15, 90, -90))
     leg('Reflex approach', [(270, 165), (255, 165), (255, 110)])
     leg('150 degree fold', [(255, 110), (273, 141), (302, 124), (302, 60)])
