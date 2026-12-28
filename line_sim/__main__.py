@@ -15,7 +15,8 @@ from .camera_debug import LIGHTING, ArenaLighting, CameraNoise, overlay
 from .competition import COMPETITION, LEGACY_COMPETITION, course_plan, fixed_course
 from .controller import DEFAULT_CONTROLLER, create_controller
 from .courses import DEMO_COURSES, STANDARD_COURSES, course
-from .engine import CONTROL_HZ, Camera, drive_commands, drivetrain, ideal_drive
+from _rcj_core import Route
+from .engine import CONTROL_HZ, Camera, ideal_drive
 from .gyro import GyroSettings, SimGyro
 from .plugin import PluginController, load_controller
 from .skid import SkidParams, SkidPlant
@@ -24,12 +25,8 @@ from .tiles import compile_course, load_course
 
 
 def skid_drive(start, params, yaw_gain, allow_reverse):
-    plant = SkidPlant((*start, 0.) if len(start) == 2 else start, params)
-
-    def step(right, left):
-        plant.step(*drive_commands(right, left, yaw_gain, allow_reverse))
-
-    return nullcontext((plant.pose, step))
+    plant = SkidPlant((*start, 0.) if len(start) == 2 else start, params, yaw_gain, allow_reverse)
+    return nullcontext((plant.pose, plant.step))
 
 
 def gyro_settings(args):
@@ -51,7 +48,7 @@ class TickFrame:
     overlay: np.ndarray
 
 
-def run(name, args, compiled=None, *, on_tick=None, wait_tick=None):
+def run(name, args, compiled=None, *, on_tick=None, wait_tick=None, on_arena=None):
     gyro_config = gyro_settings(args)
     if compiled is None and name in COMPETITION:
         compiled = compile_course(fixed_course(name))
@@ -63,9 +60,11 @@ def run(name, args, compiled=None, *, on_tick=None, wait_tick=None):
         finish_index = compiled.finish_index
     root = args.out.resolve() / name
     root.mkdir(parents=True, exist_ok=True)
-    path = root / 'map.png'
-    cv2.imwrite(str(path), floor)
-    if compiled is None and name in LEGACY_COMPETITION:
+    if on_arena is not None:
+        on_arena(floor, start[:2])
+    elif not getattr(args, 'summary_only', False):
+        cv2.imwrite(str(root / 'map.png'), floor)
+    if compiled is None and name in LEGACY_COMPETITION and not getattr(args, 'summary_only', False):
         cv2.imwrite(str(root / 'plan.png'), course_plan(floor, route, stations))
     hole_back = getattr(args, 'hole_back', 2.)
     hole_side = getattr(args, 'hole_side', 0.)
@@ -83,10 +82,8 @@ def run(name, args, compiled=None, *, on_tick=None, wait_tick=None):
     lighting = ArenaLighting(getattr(args, 'lighting', 'nominal'), noise.seed)
 
     def render_frame(pose, tick):
-        image = camera.frame(floor, pose)
-        if lighting.profile != 'nominal':
-            image = lighting.apply(image, *camera.floor_coordinates(pose))
-        return noise.apply(image, tick)
+        image = camera.frame(floor, pose, lighting)
+        return noise.apply(image, tick) if noise.level else image
 
     plugin = getattr(args, 'controller_file', None)
     controller = (load_controller(plugin, camera, args.speed) if plugin else
@@ -95,7 +92,8 @@ def run(name, args, compiled=None, *, on_tick=None, wait_tick=None):
         raise ValueError('controller must request gyro readings to use gyro settings')
     gyro = SimGyro(gyro_config) if controller.gyro else None
     trail, compute, snapshots, tracking, trace = [], [], [], [], []
-    status, index = 'timeout', 0
+    status = 'timeout'
+    judge = Route(np.asarray(route, dtype=np.float64))
     scale = min(420/floor.shape[1], 600/floor.shape[0]) if compiled is not None else 420/floor.shape[1]
     overview = None
     if args.view or record:
@@ -109,12 +107,9 @@ def run(name, args, compiled=None, *, on_tick=None, wait_tick=None):
     if skid:
         plant = 'skid'
         drive = skid_drive(start, skid_params, yaw_gain, allow_reverse)
-    elif getattr(args, 'ideal', False) or not getattr(args, 'engine', None):
+    else:
         plant = 'ideal'
         drive = ideal_drive(start, yaw_gain, allow_reverse)
-    else:
-        plant = 'luca'
-        drive = drivetrain(args.engine, path, start, yaw_gain, allow_reverse)
     stopped = 0
     with drive as (pose, step):
         if gyro:
@@ -131,11 +126,7 @@ def run(name, args, compiled=None, *, on_tick=None, wait_tick=None):
                 previous_heading = a
             if overview is not None:
                 trail.append((round(x*10), round(y*10)))
-            near = route[index:index+12]
-            errors = np.hypot(near[:, 0]-x, near[:, 1]-y)
-            advance = int(errors.argmin())
-            error = float(errors[advance])
-            index += advance
+            index, error = judge.locate(x, y)
             tracking.append(error)
             if collect_trace:
                 trace.append([tick, round(x, 4), round(y, 4), round(a, 5), index, round(error, 4), None, None])
@@ -266,7 +257,6 @@ def main():
     p.add_argument('--no-reverse', action='store_true', help='clamp negative wheel commands to zero')
     drive = p.add_mutually_exclusive_group()
     drive.add_argument('--ideal', action='store_true', help='use bundled ideal differential drive (default)')
-    drive.add_argument('--engine', type=Path, help='use an external Luca simulator checkout')
     drive.add_argument('--skid', action='store_true', help='use uncalibrated four-contact planar physics')
     drive.add_argument('--skid-config', type=Path, help='use planar physics with SI parameter overrides from JSON')
     p.add_argument('--speed', type=float, default=.6, help='navigator base speed, 0 to 1')
@@ -279,7 +269,7 @@ def main():
     p.add_argument('--gyro-seed', type=int, help='repeatable gyro noise seed')
     p.add_argument('--gyro-zero-ticks', type=int, help='stationary samples before starting (30/s)')
     p.add_argument('--view', action='store_true')
-    p.add_argument('--summary-only', action='store_true', help='skip camera previews and animated replays')
+    p.add_argument('--summary-only', action='store_true', help='skip maps, camera previews and animated replays')
     p.add_argument('--trace', action='store_true', help='save per-tick pose, route progress and wheel requests')
     args = p.parse_args()
     try:

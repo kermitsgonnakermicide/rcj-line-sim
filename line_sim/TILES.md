@@ -7,10 +7,10 @@ Use `python -m line_sim --tile-course path/to/course.json --controller-file your
   "version": 1,
   "size": [1, 3],
   "tile_cm": [30, 30],
-  "tape_cm": 1.8,
+  "tape_cm": 2,
   "tiles": [
     {"cell": [0, 2], "tile": "start"},
-    {"cell": [0, 1], "tile": "gap"},
+    {"cell": [0, 1], "tile": "print-gap"},
     {"cell": [0, 0], "tile": "goal"}
   ],
   "route": [{"cell": [0, 2]}, {"cell": [0, 1]}, {"cell": [0, 0]}]
@@ -23,6 +23,35 @@ Custom tiles are in `custom_tiles`. Each defines `tracks`, a dictionary from a n
 
 Each route entry names a cell and optional `track` (`main` by default) and `reverse` (false by default). Route segments must connect in order and finish in a marked goal tile. The renderer draws all tracks regardless of the route. The controller receives camera frames and mount calibration; the runner alone owns the route and finish judge. The current judge measures ordered progress, a 4 cm corridor, and stationary goal hold. It does not award official points.
 
-The library includes straights, square and rounded corners, S-curves, zigzags, gaps, junctions, green markers and three roundabout variants. `roundabout`, `broken-roundabout` and `pac-man` connect `south` and `east` via either `short` or `long`. The intended south-to-east route uses `short` on the complete roundabout and `long` on the other two. The broken variant interrupts the unused short arc; the Pac-Man replaces one quadrant with radii through the center. These are topology examples, not certified dimensions.
+## Competition courses
+
+Fixed and generated competition courses use flat 30 cm square tiles and 2 cm tape, without evacuation. Each route visits every junction twice. The first pass uses two arms, and the return pass uses the remaining two. Follow unmarked crossings straight through. At a marked crossing, turn toward the green square on the approach side. The preset IDs `competition-ring` and `competition-broken` now load snapshots of seeds 7 and 23 respectively.
+
+The source files below are in `Kacheln-Line-GermanOpen/` in the [German printable tile set](https://api.robocup.de/fileadmin/RoboCupGermany/Junior/Rescue/Line/KachelnLineundMaze20250120.zip). Only these lanes are used in competition.
+
+| Tile | Source | Simulator geometry |
+| --- | --- | --- |
+| `start` | `2.pdf` | Straight clipped behind the spawn point, 24 cm from the top edge before rotation. |
+| `straight` | `2.pdf` | Edge-to-edge straight. |
+| `print-gap` | `3.pdf` | Straight with a centered 15 cm gap. |
+| `corner` | `5.pdf` | Square 90° turn. |
+| `tight-curve` | `9.pdf` | Quarter circle of radius 5 cm with a 10 cm tangent lead at each end. |
+| `curve` | `10.pdf` | Quarter circle of radius 15 cm. |
+| `print-zigzag` | `23.pdf` | West-to-east centerline with 20°, −40°, 20° segments, rounded to 0.1 mm. |
+| `cross` | `25.pdf` | Four-way crossing. |
+| `green-pair` | `25.pdf` | Combines two single-turn markings from the [2026 Rescue Line rules, section 3.6, pp. 15–16](https://junior.robocup.org/wp-content/uploads/2026/02/RCJRescueLine2026-final.pdf#page=15). Each 25 mm square touches both tape edges. Opposite quadrants give one near-side marker per visit. |
+| `goal` | `GoalTile.pdf` | Straight ending at the red finish strip. |
+
+Run these commands from the repository root to validate both presets and a generated course and save top-down PNG previews without driving:
+
+```sh
+python -m line_sim.course_check --fixed competition-ring --preview competition-ring.png
+python -m line_sim.course_check --fixed competition-broken --preview competition-broken.png
+python -m line_sim.course_check --competition --seed 7 --preview competition-7.png
+```
+
+## Other lanes
+
+All other legacy lanes are excluded from competition. Custom courses can still use `gap`, `double-gap`, `zigzag`, `s-curve`, `green-left`, `green-right`, `t-junction` and `cap`.
 
 Legacy maps cover additional elements. Ramps, seesaws, obstacles and silver material are not currently part of the version-1 tile format.

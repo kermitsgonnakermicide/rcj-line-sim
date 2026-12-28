@@ -19,22 +19,28 @@ class ArenaLighting:
         if profile not in LIGHTING:
             raise ValueError(f'unknown lighting profile: {profile}')
         self.profile = profile
-        self.phase = np.random.default_rng(seed).uniform(0, 38)
+        if profile in ('shadow', 'glare'):
+            self.phase = np.random.default_rng(seed).uniform(0, 38)
+        color = {'dim': (.44, .44, .44), 'warm': (.47, .76, 1.13),
+                 'cool': (1.12, .81, .54)}.get(profile)
+        self.table = None
+        if color:
+            values = np.arange(256, dtype=np.float32)[:, None, None] * np.asarray(color, np.float32)
+            self.table = np.clip(values, 0, 255).astype(np.uint8)
 
     def apply(self, frame, x, y):
         profile = self.profile
         if profile == 'nominal':
             return frame
-        color = {'dim': (.44, .44, .44), 'warm': (.47, .76, 1.13),
-                 'cool': (1.12, .81, .54)}.get(profile, (1., 1., 1.))
-        image = frame.astype(np.float32) * np.asarray(color, np.float32)
+        if self.table is not None:
+            return cv2.LUT(frame, self.table)
+        image = frame.astype(np.float32)
         # Bands are fixed to floor coordinates, so they move through the frame with the robot.
-        if profile in ('shadow', 'glare'):
-            band = np.cos((y + .45*x + self.phase) * (2*math.pi/38))
-            if profile == 'shadow':
-                image *= (.40 + .60*np.clip(1.5 + 2*band, 0, 1))[..., None]
-            else:
-                image += (120*np.maximum(0, band)**8)[..., None]
+        band = np.cos((y + .45*x + self.phase) * (2*math.pi/38))
+        if profile == 'shadow':
+            image *= (.40 + .60*np.clip(1.5 + 2*band, 0, 1))[..., None]
+        else:
+            image += (120*np.maximum(0, band)**8)[..., None]
         return np.clip(image, 0, 255).astype(np.uint8)
 
 
@@ -97,9 +103,11 @@ def overlay(frame, dark, green, right, left, target=None, *, junction=None, turn
         state = 'LINE TRACKING' if target is not None else 'NO TARGET'
     point = junction if junction is not None else target
     aim = 'TARGET: --' if point is None else f'{"JCT" if junction is not None else "AIM"}: {point[0]:.0f}, {point[1]:.0f} px'
-    third = f'TURN: {TURN_LABELS[turn]}' if active_green else f'L:{left:+.0f}  R:{right:+.0f}'
+    turning = active_green or (state == 'MANEUVER' and turn in TURN_LABELS)
+    third = f'TURN: {TURN_LABELS[turn]}' if turning else f'L:{left:+.0f}  R:{right:+.0f}'
+    baseline = h - 26 if active_green and junction[1] < 40 else 9
     for i, text in enumerate((state, aim, third)):
-        labels.append((text, (2, 9 + i*11), RED))
+        labels.append((text, (2, baseline + i*10), RED))
     if scale != 1:
         result = cv2.resize(result, (w * scale, h * scale), interpolation=cv2.INTER_NEAREST)
     for text, (x, y), color in labels:

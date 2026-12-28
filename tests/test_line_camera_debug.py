@@ -13,6 +13,11 @@ from line_sim.camera_debug import MARKER, ROUTE, TAPE, ArenaLighting, overlay
 
 
 class CameraOverlayTest(unittest.TestCase):
+    def test_warm_lighting_scales_bgr_channels_and_clips_highlights(self):
+        raw = np.array([[[100, 100, 100], [0, 0, 255]]], np.uint8)
+        lit = ArenaLighting('warm', 0).apply(raw, None, None)
+        np.testing.assert_array_equal(lit, [[[47, 76, 113], [0, 0, 255]]])
+
     def test_large_overlay_draws_text_after_scaling(self):
         raw = np.full((120, 160, 3), 245, np.uint8)
         enlarged = overlay(raw, None, None, 0, 0, scale=4)

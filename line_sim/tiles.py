@@ -1,5 +1,5 @@
 """Flat tile documents. The renderer and judge consume different parts of a course."""
-from collections import Counter
+from collections import Counter, defaultdict
 from copy import deepcopy
 from dataclasses import dataclass
 import json
@@ -27,6 +27,7 @@ class Mark:
     at: tuple
     size_cm: tuple
     bgr: tuple
+    junction: bool = False
 
 
 @dataclass(frozen=True)
@@ -40,57 +41,39 @@ def lane(*points, gaps=()):
     return Tile({'main': Track(points, gaps)})
 
 
-quarter = tuple((1 - .5*math.cos(a), 1 - .5*math.sin(a)) for a in np.linspace(0, math.pi/2, 31))
+def _bend(radius_cm):
+    r = radius_cm / 30
+    arc = [(.5 + r*(1-math.cos(a)), .5 + r*(1-math.sin(a))) for a in np.linspace(0, math.pi/2, 31)]
+    return lane(S, *(arc[1:-1] if radius_cm == 15 else arc), E)
+
+
+def _green(x, y):
+    return Mark((x, y), (2.5, 2.5), (32, 170, 32), junction=True)
+
+
+_cross = {k: Track((p, C)) for k, p in zip('nesw', (N, E, S, W))}
 s_curve = tuple((.5 + .12*math.sin(2*math.pi*t)*math.sin(math.pi*t), 1-t) for t in np.linspace(0, 1, 41))
 LIBRARY = {
     'start': lane((.5, .8), N),
     'straight': lane(S, N),
     'corner': lane(S, C, E),
-    'curve': lane(S, *quarter[1:-1], E),
+    'curve': _bend(15),
+    'tight-curve': _bend(5),
+    'print-gap': lane(S, N, gaps=((.25, .75),)),
+    'print-zigzag': lane(W, (.349, .627), (.651, .373), E),
     's-curve': lane(S, *s_curve[1:-1], N),
     'zigzag': lane(S, (.5,.83), (.72,.62), (.28,.38), (.5,.17), N),
     'gap': lane(S, N, gaps=((1/3, 2/3),)),
     'double-gap': lane(S, N, gaps=((.2,.37), (.58,.75))),
-    'cross': Tile({k: Track((p, C)) for k, p in zip('nesw', (N, E, S, W))}),
-    'green-right': Tile({k: Track((p, C)) for k, p in zip('nesw', (N, E, S, W))},
-                        (Mark((.576, .576), (2.5, 2.5), (32, 170, 32)),)),
+    'cross': Tile(_cross),
+    'green-right': Tile(_cross, (_green(.575, .575),)),
+    'green-left': Tile(_cross, (_green(.425, .575),)),
+    'green-pair': Tile(_cross, (_green(.575, .575), _green(.425, .425))),
     't-junction': Tile({k: Track((p, C)) for k, p in zip('esw', (E, S, W))}),
     'cap': Tile({'main': Track((S, C))}, classification='diagnostic branch termination'),
     'goal': Tile({'main': Track((S, C))}, (Mark(C, (30, 2.5), (20, 25, 205)),)),
 }
-LIBRARY['green-left'] = Tile(LIBRARY['cross'].tracks, (Mark((.424,.576), (2.5,2.5), (32,170,32)),))
 LIBRARY['u-turn'] = Tile(LIBRARY['t-junction'].tracks, LIBRARY['green-left'].marks + LIBRARY['green-right'].marks)
-
-
-def ring_arc(a, b):
-    return tuple((round(.5 + math.cos(t)/3, 9), round(.5 + math.sin(t)/3, 9))
-                 for t in np.linspace(math.radians(a), math.radians(b), 1 + round(abs(b-a)/3)))
-
-
-def ring_tile(kind):
-    long = ring_arc(90, 360)
-    short = ring_arc(90, 0)
-    tracks = {'south': Track((S, long[0])), 'east': Track((long[-1], E)), 'long': Track(long)}
-    south_left = Mark((.42, .913), (2.5, 2.5), (32, 170, 32))
-    south_right = Mark((.58, .913), (2.5, 2.5), (32, 170, 32))
-    east_above = Mark((.913, .42), (2.5, 2.5), (32, 170, 32))
-    east_below = Mark((.913, .58), (2.5, 2.5), (32, 170, 32))
-    if kind == 'complete':
-        tracks['short'] = Track(short)
-        marks = (south_right, east_below)
-    elif kind == 'broken':
-        tracks['short'] = Track(short, ((.28, .70),))
-        marks = (south_left, east_above)
-    else:
-        # Omit the west-to-north quadrant and replace it with two radii.
-        tracks['long'] = Track((*ring_arc(90, 180), C, *ring_arc(270, 360)))
-        tracks['short'] = Track(short)
-        marks = (south_left, east_above)
-    return Tile(tracks, marks, classification='reference topology, original dimensions')
-
-
-LIBRARY.update({name: ring_tile(kind) for name, kind in [('roundabout', 'complete'),
-                                                       ('broken-roundabout', 'broken'), ('pac-man', 'pac-man')]})
 
 
 def transform(points, turns, mirror):
@@ -115,8 +98,14 @@ def paint_track(floor, points, gaps, width):
     intervals = (0., *(v for interval in gaps for v in interval), 1.)
     for lo, hi in np.asarray(intervals).reshape(-1, 2) * arc[-1]:
         section = np.r_[lo, arc[(arc > lo) & (arc < hi)], hi]
-        cv2.polylines(floor, [np.int32(np.rint(along(points, arc, section)*PX_CM))],
-                      False, (24,)*3, width, cv2.LINE_AA)
+        pixels = np.int32(np.rint(along(points, arc, section)*PX_CM))
+        if len(points) == 2 and np.any(points[0] == points[1]):
+            # Keep straight tape exactly the requested width with square ends.
+            low, high = pixels.min(axis=0), pixels.max(axis=0)
+            pad = (low == high).astype(int)
+            cv2.rectangle(floor, tuple(low-pad*(width//2)), tuple(high+pad*((width+1)//2)-1), (24,)*3, -1)
+        else:
+            cv2.polylines(floor, [pixels], False, (24,)*3, width, cv2.LINE_AA)
 
 
 @dataclass(frozen=True)
@@ -215,6 +204,9 @@ def _prepare_course(doc, library, *, verify=False):
         for mark in tile.marks:
             center = (transform([mark.at], turns, mirror)[0] + cell)*size
             extent = np.asarray(mark.size_cm[::1 if turns % 2 == 0 else -1])/2
+            if mark.junction:
+                origin = (np.asarray(cell) + C)*size
+                center = origin + np.sign(center-origin)*(tape/2 + extent)
             box = (center - extent, center + extent, tuple(mark.bgr))
             marks.append(box)
             tile_marks[cell].append(box)
@@ -273,10 +265,36 @@ def compile_course(doc):
     for points, gaps in tracks.values():
         paint_track(floor, points, gaps, max(1, round(tape*PX_CM)))
     for a, b, color in marks:
-        cv2.rectangle(floor, tuple(np.int32(np.rint(a*PX_CM))), tuple(np.int32(np.rint(b*PX_CM))), color, -1)
+        cv2.rectangle(floor, tuple(np.int32(np.rint(a*PX_CM))), tuple(np.int32(np.rint(b*PX_CM))-1), color, -1)
     # The axle stops behind the visible red strip. Require entry into its tile as well.
     finish_index = max(stations[-1][0], len(route) - 22)
     return CompiledCourse(floor, route, (*start[:2], math.radians(start[2])), tuple(stations), finish_index)
+
+
+def _orientations(library, names):
+    by_ports = defaultdict(dict)
+    for name in names:
+        tile = library[name]
+        if len(tile.tracks) != 1 or tile.marks:
+            continue
+        key, track = next(iter(tile.tracks.items()))
+        endpoints = [track.points[0], track.points[-1]]
+        for turns in range(4):
+            ends = tuple(map(tuple, transform(endpoints, turns, False)))
+            # Keep the first matching rotation for symmetric tracks.
+            by_ports[ends].setdefault(name, (key, turns, False))
+            by_ports[ends[::-1]].setdefault(name, (key, turns, True))
+    return dict(by_ports)
+
+
+_LANES = _orientations(LIBRARY, ('straight', 'print-gap', 'print-zigzag', 'corner', 'tight-curve', 'curve'))
+
+
+def _slots(cells):
+    for before, cell, after in zip(cells, cells[1:], cells[2:]):
+        x, y = cell
+        ports = tuple((.5 + .5 * (a - x), .5 + .5 * (b - y)) for a, b in (before, after))
+        yield cell, ports
 
 
 def generate_course(seed):
@@ -292,25 +310,14 @@ def generate_course(seed):
                 x += 1 if target > x else -1
                 cells.append((x, y))
 
-    def port(origin, neighbor):
-        return tuple(.5 + .5*(b-a) for a, b in zip(origin, neighbor))
-
     tiles = [{'cell': cells[0], 'tile': 'start'}]
     route = [{'cell': cells[0]}]
-    for i, cell in enumerate(cells[1:-1], 1):
-        a, b = (port(cell, neighbor) for neighbor in (cells[i-1], cells[i+1]))
-        straight = all(u + v == 1 for u, v in zip(a, b))
-        choices = ('straight', 's-curve', 'zigzag', 'gap', 'double-gap') if straight else ('corner', 'curve')
-        name = rng.choice(choices)
-        track = LIBRARY[name].tracks['main']
-        for turns in range(4):
-            ends = tuple(map(tuple, transform([track.points[0], track.points[-1]], turns, False)))
-            if ends in ((a, b), (b, a)):
-                tiles.append({'cell': cell, 'tile': name, 'turns': turns})
-                route.append({'cell': cell, 'reverse': ends == (b, a)})
-                break
-        else:
-            raise ValueError(f'no rotation of {name} connects {a} to {b}')
+    for cell, ports in _slots(cells):
+        options = _LANES[ports]
+        name = rng.choice(list(options))
+        _, turns, reverse = options[name]
+        tiles.append({'cell': cell, 'tile': name, 'turns': turns})
+        route.append({'cell': cell, 'reverse': reverse})
     tiles.append({'cell': cells[-1], 'tile': 'goal'})
     route.append({'cell': cells[-1]})
     return {'version': 1, 'size': [5, 11], 'tiles': tiles, 'route': route}
@@ -333,7 +340,7 @@ class CourseValidationReport:
 class CourseValidationError(ValueError):
     def __init__(self, report: CourseValidationReport):
         self.report = report
-        super().__init__('; '.join(report.geometry_errors))
+        super().__init__('; '.join(report.geometry_errors or report.rule_violations))
 
 
 def _finite_vector(value, length):
@@ -370,6 +377,17 @@ def _verified_library(custom_tiles):
                     and all(type(c) is int and 0 <= c <= 255 for c in mark.bgr)):
                 raise ValueError(f'invalid mark in custom tile {name!r}')
     return library
+
+
+def _custom_orientations(custom_tiles, *, main_only=False):
+    try:
+        library = _verified_library(custom_tiles)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise CourseValidationError(CourseValidationReport(geometry_errors=(str(exc),))) from exc
+    names = sorted(custom_tiles)
+    if main_only:
+        names = [name for name in names if 'main' in library[name].tracks]
+    return _orientations(library, names)
 
 
 def _route_gap_rules(traversals):
@@ -443,38 +461,24 @@ def generate_verified_course(seed, custom_tiles=None):
     """Return a v1 document, or raise CourseValidationError if its geometry is invalid.
 
     Unmarked, single-main-track custom tiles can replace matching interior slots via rotation
-    and reversal. Without custom tiles this returns the unchanged legacy seeded document.
+    and reversal. Without custom tiles this returns the standard practice course.
     Use validate_course on the result for the separate, advisory rule checks.
     """
     doc = generate_course(seed)
     if custom_tiles is not None:
-        try:
-            library = _verified_library(custom_tiles)
-        except (TypeError, ValueError, OverflowError) as exc:
-            raise CourseValidationError(CourseValidationReport(geometry_errors=(str(exc),))) from exc
+        candidates = _custom_orientations(custom_tiles, main_only=True)
         rng = random.Random(seed)
-        candidates = {}
-        for name in sorted(custom_tiles):
-            tile = library[name]
-            if set(tile.tracks) == {'main'} and not tile.marks:
-                pts = tile.tracks['main'].points
-                for turns in range(4):
-                    ends = tuple(map(tuple, transform([pts[0], pts[-1]], turns, False)))
-                    candidates.setdefault(ends, {}).setdefault(name, (turns, False))
-                    candidates.setdefault(ends[::-1], {}).setdefault(name, (turns, True))
-
-        for placement, traversal in zip(doc['tiles'][1:-1], doc['route'][1:-1]):
-            pts = library[placement['tile']].tracks['main'].points
-            ends = tuple(map(tuple, transform([pts[0], pts[-1]], placement['turns'], False)))
-            if traversal['reverse']:
-                ends = ends[::-1]
-            options = candidates.get(ends)
-            if options:
-                name = rng.choice([placement['tile'], *options])
-                if name != placement['tile']:
-                    turns, reverse = options[name]
-                    placement.update(tile=name, turns=turns)
-                    traversal['reverse'] = reverse
+        cells = [entry['cell'] for entry in doc['route']]
+        for i, (_, ports) in enumerate(_slots(cells), 1):
+            options = candidates.get(ports)
+            if not options:
+                continue
+            placement = doc['tiles'][i]
+            name = rng.choice([placement['tile'], *options])
+            if name in options:
+                _, turns, reverse = options[name]
+                placement.update(tile=name, turns=turns)
+                doc['route'][i]['reverse'] = reverse
         if custom_tiles:
             doc['custom_tiles'] = deepcopy(custom_tiles)
 

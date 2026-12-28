@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 
-from .competition import LEGACY_COMPETITION, legacy_competition_course
+from .competition import LEGACY_COMPETITION, green_marker, legacy_competition_course
 from .stress import STRESS, stress_course
 
 DEMO_COURSES = ('offset-straight', 'slalom')
@@ -25,10 +25,6 @@ def endurance():
 
     def stripe(a, b):
         cv2.line(floor, tuple(np.multiply(a, 10)), tuple(np.multiply(b, 10)), (24,)*3, 18)
-
-    def marker(x, y):
-        x, y = round(10*x), round(10*y)
-        floor[y-12:y+13, x-12:x+13] = (32, 170, 32)
 
     section('offset start and 5 cm gap', [(45,333), (45,290)])
     t = np.linspace(0, 2*np.pi, 181)
@@ -58,14 +54,14 @@ def endurance():
     stripe((30,175),(65,175))
     stripe((30,130),(45,130))
     stripe((45,107),(45,130))
-    marker(47.25,132.25)
+    green_marker(floor, 45, 130, 1, 1)
     stripe((230,130),(230,146))
-    marker(227.75,127.75)
+    green_marker(floor, 230, 130, -1, -1)
     stripe((212,91),(230,91))
-    marker(232.25,88.75)
+    green_marker(floor, 230, 91, 1, -1)
     stripe((213,35),(246,35))
-    for x in (227.75,232.25):
-        marker(x,37.25)
+    for side in (-1, 1):
+        green_marker(floor, 230, 35, side, 1)
     rng = np.random.default_rng(15)
     for x,y in rng.integers((1250,1500),(2450,1620),size=(160,2)):
         cv2.circle(floor,(int(x),int(y)),2,(45,)*3,-1)
@@ -93,8 +89,7 @@ def course(name):
     if name.startswith('green-'):
         side = -1 if name == 'green-left' else 1
         cv2.line(floor, (170, 780), (1230, 780), (25,)*3, 18)
-        cx = 700 + side*23
-        cv2.rectangle(floor, (cx-9, 793), (cx+9, 811), (30, 180, 30), -1)
+        green_marker(floor, 70, 78, side, 1)
         path = np.vstack((path[y >= 78], np.stack((np.arange(70, 70+side*54, side*.5),
                                                    np.full(108, 78.)), axis=-1)))
     if name.startswith('square-'):

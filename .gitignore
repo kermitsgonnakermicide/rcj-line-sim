@@ -3,6 +3,9 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 build/
+target/
+_rcj_core*.pyd
+_rcj_core*.so
 dist/
 runs/
 *.spec

@@ -1,6 +1,11 @@
 name: Simulator checks
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -11,17 +16,33 @@ env:
 
 jobs:
   test:
+    timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        python: ['3.12', '3.14']
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: '3.12'
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - run: cargo +stable fmt --check
+      - run: cargo +stable clippy --locked -- -D warnings
       - run: python -m pip install .
-      - run: python -c "import cv2, unittest; cv2.setNumThreads(1); unittest.main(module=None, argv=['unittest', 'discover', '-s', 'tests'])"
+      - run: python -m pip check
+      - name: Run tests with a display for Studio
+        shell: bash
+        run: |
+          display=()
+          if [[ $RUNNER_OS == Linux ]]; then display=(xvfb-run -a); fi
+          "${display[@]}" python -c "import cv2, unittest; cv2.setNumThreads(1); unittest.main(module=None, argv=['unittest', 'discover', '-s', 'tests', '-v'])"
       - run: rcj-line-sim --summary-only
       - run: rcj-line-sim --skid --course offset-straight --summary-only
       - run: python -m line_sim.course_check --fixed competition-ring
@@ -30,21 +51,61 @@ jobs:
   packages:
     needs: test
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
           architecture: x64
+      - run: rustup toolchain install stable --profile minimal
+      - name: Check version and prepare release notes
+        run: python .github/release_notes.py
       - run: python -m pip install ".[build]"
       - run: python -m build
+      - name: Test the wheel outside the checkout
+        shell: bash
+        run: |
+          python -m venv .venv-wheel
+          source .venv-wheel/Scripts/activate
+          python -m pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          python -m pip check
+          rcj-line-sim --summary-only
+          rcj-line-benchmark --help
+          python -m line_sim.course_check --fixed competition-ring
+          python -m line_sim.course_check --fixed competition-broken
       - run: python scripts/package_windows.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rcj-line-sim-release-candidate
           if-no-files-found: error
+          compression-level: 0
           path: |
+            dist/notes.md
             dist/*.tar.gz
             dist/*.whl
             dist/release/*.zip
             dist/release/*.sha256
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rcj-line-sim-release-candidate
+      - name: Publish tested packages as a GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd release && sha256sum --check *.zip.sha256)
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --prerelease --title "RCJ Line Studio ${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md release/*.zip release/*.zip.sha256 *.whl *.tar.gz

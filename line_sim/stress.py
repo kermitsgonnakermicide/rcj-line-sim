@@ -1,6 +1,7 @@
 import cv2
 import numpy as np
 
+from .competition import green_marker
 
 STRESS = (
     'sharp-left-120', 'sharp-right-120', 'reflex-left-150', 'reflex-right-150',
@@ -41,12 +42,13 @@ def stress_course(name):
         for y in (118, 84, 46):
             cv2.line(floor, (720,10*y), (1500 if y == 46 else 1080,10*y), (25,)*3, 18)
         cv2.line(floor, (900,460), (900,220), (25,)*3, 18)
-        for x, y in ((87.65,115.65), (92.35,81.65), (92.35,48.35)):
-            cx, cy = round(10*x), round(10*y)
-            floor[cy-12:cy+13, cx-12:cx+13] = (32,170,32)
 
     points = np.asarray(points)
     cv2.polylines(floor, [np.int32(np.round(10*points))], False, (25,)*3, 18, cv2.LINE_AA)
+    if name == 'green-skips':
+        green_marker(floor, 90, 118, -1, -1)
+        green_marker(floor, 90, 84, 1, -1)
+        green_marker(floor, 90, 46, 1, 1)
     route = [np.linspace(a, b, max(1, int(np.ceil(np.linalg.norm(b-a)*2))), endpoint=False)
              for a, b in zip(points, points[1:])]
     return floor, np.vstack([*route, points[-1:]]), start, []
